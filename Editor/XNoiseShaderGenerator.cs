@@ -27,31 +27,36 @@ namespace XNoise
         [MenuItem("Assets/XNoise/Generate Single-Pass Shader", true)]
         private static bool GenerateFromSelectionValidate() => Selection.activeObject is XnoiseGraph;
 
-        // Saves the generated shader and returns its Shader.Find() name.
+        // Saves the generated shader, stores a reference on the graph, and returns the Shader.Find() name.
         public static string GenerateAndSave(XnoiseGraph graph)
         {
             var shaderText = Generate(graph);
-
-            if (!AssetDatabase.IsValidFolder(OutputFolder))
-                AssetDatabase.CreateFolder("Assets/XNoise/Shaders", "Generated");
-
-            var sanitized = graph.name.Replace(" ", "_");
-            var assetPath = $"{OutputFolder}/{sanitized}.shader";
-            File.WriteAllText(Path.GetFullPath(assetPath), shaderText);
-            AssetDatabase.ImportAsset(assetPath);
-
+            var assetPath = WriteShaderAsset(graph.name, shaderText);
+            graph.emittedShader = AssetDatabase.LoadAssetAtPath<Shader>(assetPath);
             var shaderName = $"Xnoise/Generated/{graph.name}";
             Debug.Log($"[XNoise] Shader saved to {assetPath}  —  use Shader.Find(\"{shaderName}\")");
             return shaderName;
         }
 
+        // Saves a shader scoped to a RendererNode, stores the reference on that node.
+        public static string GenerateAndSave(RendererNode node, XnoiseGraph graph, string shaderName)
+        {
+            var shaderText = GenerateFromRoot(node, shaderName);
+            var assetPath = WriteShaderAsset(shaderName, shaderText);
+            node.emittedShader = AssetDatabase.LoadAssetAtPath<Shader>(assetPath);
+            Debug.Log($"[XNoise] Shader saved to {assetPath}  —  use Shader.Find(\"Xnoise/Generated/{shaderName}\")");
+            return $"Xnoise/Generated/{shaderName}";
+        }
+
         // Builds the shader text by traversing the XNode graph directly.
-        public static string Generate(XnoiseGraph graph)
+        public static string Generate(XnoiseGraph graph) => GenerateFromRoot(graph.rootNode, graph.name);
+
+        private static string GenerateFromRoot(Node rootNode, string shaderName)
         {
             // 1. Find the XNoiseNode wired into the root's Input port.
-            var rootInputPort = graph.rootNode.GetInputPort("Input");
+            var rootInputPort = rootNode.GetInputPort("Input");
             if (rootInputPort == null || !rootInputPort.IsConnected)
-                throw new System.InvalidOperationException($"[XNoise] Graph '{graph.name}': root node has no connected input.");
+                throw new System.InvalidOperationException($"[XNoise] '{shaderName}': root node has no connected input.");
 
             var topNode = rootInputPort.Connection.node;
 
@@ -65,9 +70,11 @@ namespace XNoise
             for (int i = 0; i < ordered.Count; i++)
                 fnNames[ordered[i]] = $"xn_{i}";
 
-            // 4. Collect unique uniforms and includes, preserving first-seen order.
+            // 4. Collect unique uniforms, texture uniforms, and includes.
             var uniformsSeen = new HashSet<string>();
             var uniforms = new List<ShaderUniform>();
+            var textureUniformsSeen = new HashSet<string>();
+            var textureUniforms = new List<ShaderTextureUniform>();
             var includesSeen = new HashSet<string>();
             var includes = new List<string>();
 
@@ -78,6 +85,9 @@ namespace XNoise
                     if (uniformsSeen.Add(u.Name)) uniforms.Add(u);
                 foreach (var inc in emitter.RequiredIncludes)
                     if (includesSeen.Add(inc)) includes.Add(inc);
+                if (node is IShaderTextureEmitter texEmitter)
+                    foreach (var tu in texEmitter.GetTextureUniforms(fnNames[node]))
+                        if (textureUniformsSeen.Add(tu.Name)) textureUniforms.Add(tu);
             }
 
             // 5. Emit each node's HLSL function.
@@ -89,7 +99,18 @@ namespace XNoise
                 functions.AppendLine();
             }
 
-            return BuildShader(graph.name, includes, uniforms, functions.ToString(), fnNames[topNode]);
+            return BuildShader(shaderName, includes, uniforms, textureUniforms, functions.ToString(), fnNames[topNode]);
+        }
+
+        private static string WriteShaderAsset(string name, string shaderText)
+        {
+            if (!AssetDatabase.IsValidFolder(OutputFolder))
+                AssetDatabase.CreateFolder("Assets/XNoise/Shaders", "Generated");
+            var sanitized = name.Replace(" ", "_");
+            var assetPath = $"{OutputFolder}/{sanitized}.shader";
+            File.WriteAllText(Path.GetFullPath(assetPath), shaderText);
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+            return assetPath;
         }
 
         // Traverses the XNode graph in post-order.
@@ -115,6 +136,7 @@ namespace XNoise
             string graphName,
             List<string> includes,
             List<ShaderUniform> uniforms,
+            List<ShaderTextureUniform> textureUniforms,
             string nodeFunctions,
             string rootFn)
         {
@@ -123,12 +145,15 @@ namespace XNoise
             sb.AppendLine($"Shader \"Xnoise/Generated/{graphName}\"");
             sb.AppendLine("{");
 
-            if (uniforms.Count > 0)
+            bool hasProperties = uniforms.Count > 0 || textureUniforms.Count > 0;
+            if (hasProperties)
             {
                 sb.AppendLine("    Properties");
                 sb.AppendLine("    {");
                 foreach (var u in uniforms)
                     sb.AppendLine($"        {u.Name}(\"{u.Name.TrimStart('_')}\", Float) = {u.Default.ToString("F2", CultureInfo.InvariantCulture)}");
+                foreach (var tu in textureUniforms)
+                    sb.AppendLine($"        {tu.Name}(\"{tu.Name.TrimStart('_')}\", 2D) = \"black\" {{}}");
                 sb.AppendLine("    }");
             }
 
@@ -145,7 +170,9 @@ namespace XNoise
 
             foreach (var u in uniforms)
                 sb.AppendLine($"        float {u.Name};");
-            if (uniforms.Count > 0) sb.AppendLine();
+            foreach (var tu in textureUniforms)
+                sb.AppendLine($"        sampler2D {tu.Name};");
+            if (uniforms.Count > 0 || textureUniforms.Count > 0) sb.AppendLine();
 
             sb.AppendLine("        struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };");
             sb.AppendLine("        struct v2f { float4 vertex : SV_POSITION; float2 uv : TEXCOORD0; };");

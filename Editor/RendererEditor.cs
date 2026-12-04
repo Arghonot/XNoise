@@ -13,7 +13,7 @@ namespace XNoise.Editor
             base.OnBodyGUI();
             RendererNode node = target as RendererNode;
             GraphHelpers.Editor.NodeBaseEditor.DrawNonInstantiableTypeInputPorts(target);
-            RendererInspectorUI.Draw(node.renderer, (ModuleBase)node.Run(), true);
+            RendererInspectorUI.Draw(node.renderer, (ModuleBase)node.Run(), true, node.emittedShader);
 
             serializedObject.ApplyModifiedProperties();
         }

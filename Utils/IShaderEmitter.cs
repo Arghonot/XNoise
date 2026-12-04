@@ -16,6 +16,16 @@ namespace XNoise
     }
 
     /// <summary>
+    /// Stores one sampler2D uniform that a node needs in the generated shader.
+    /// Name is the HLSL identifier (e.g. "_CurveMap_xn_3"). Default is "black".
+    /// </summary>
+    public readonly struct ShaderTextureUniform
+    {
+        public readonly string Name;
+        public ShaderTextureUniform(string name) { Name = name; }
+    }
+
+    /// <summary>
     /// Implemented by XNode nodes that can participate in single-pass shader compilation.
     /// All emitted functions take float3 coord — coordinate mapping happens once in the frag.
     /// </summary>
@@ -37,5 +47,17 @@ namespace XNoise
         /// Filenames within Assets/XNoise/Shaders/CGINCs/ needed by this node.
         /// </summary>
         IEnumerable<string> RequiredIncludes { get; }
+    }
+
+    /// <summary>
+    /// Implemented by nodes that require sampler2D uniforms (Curve, Terrace).
+    /// Kept separate from IShaderEmitter so existing nodes need no changes.
+    /// </summary>
+    public interface IShaderTextureEmitter
+    {
+        /// <summary>
+        /// Returns the sampler2D uniforms this node needs, keyed by funcName for uniqueness.
+        /// </summary>
+        IEnumerable<ShaderTextureUniform> GetTextureUniforms(string funcName);
     }
 }

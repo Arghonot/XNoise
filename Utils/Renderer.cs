@@ -50,16 +50,55 @@ namespace XNoise
 
         public Renderer() { }
 
-        public void Render()
+        public void Render(Shader overrideShader = null)
         {
             Stopwatch watch = new Stopwatch();
             watch.Start();
-            CreateAppropriateNoiseExecutor();
-            RenderHeightMap();
-            if (renderMethod == RenderMethod.NormalMap) RenderNormalMap();
-            if (renderMode == RenderMode.GPU) rtex = ((GPUSurfaceNoiseExecutor)_noise).renderTexture;
+
+            if (overrideShader != null && renderMode == RenderMode.GPU)
+            {
+                _noise = null;
+                RenderWithEmittedShader(overrideShader);
+                if (renderMethod == RenderMethod.NormalMap) RenderNormalMapFromRtex();
+            }
+            else
+            {
+                CreateAppropriateNoiseExecutor();
+                RenderHeightMap();
+                if (renderMethod == RenderMethod.NormalMap) RenderNormalMap();
+                if (renderMode == RenderMode.GPU) rtex = ((GPUSurfaceNoiseExecutor)_noise).renderTexture;
+            }
+
             watch.Stop();
             RenderTime = watch.ElapsedMilliseconds;
+        }
+
+        private void RenderWithEmittedShader(Shader shader)
+        {
+            int h = Height == 0 ? width / 2 : Height;
+            var mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            int passIndex = (int)projectionMode; // PLANAR=0, SPHERICAL=1, CYLINDRICAL=2
+            rtex?.Release();
+            rtex = new RenderTexture(width, h, 0, RenderTextureFormat.RFloat);
+            Graphics.Blit(Texture2D.blackTexture, rtex, mat, passIndex);
+            Object.DestroyImmediate(mat);
+        }
+
+        private void RenderNormalMapFromRtex()
+        {
+            var mat = XNoiseShaderCache.GetMaterial(XNoiseShaderPaths.ToNormalMap);
+            mat.SetTexture("_HeightMap", rtex);
+            mat.SetFloat("_Intensity", intensity);
+            mat.SetVector("_TexelSize", new Vector4(rtex.width, rtex.height, 0, 0));
+            var preview = RenderTexture.GetTemporary(rtex.width, rtex.height, 0, RenderTextureFormat.ARGB32);
+            var prevActive = RenderTexture.active;
+            RenderTexture.active = preview;
+            Graphics.Blit(rtex, preview, mat);
+            tex = new Texture2D(rtex.width, rtex.height);
+            tex.ReadPixels(new Rect(0, 0, rtex.width, rtex.height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prevActive;
+            RenderTexture.ReleaseTemporary(preview);
         }
 
         private void CreateAppropriateNoiseExecutor()
@@ -93,6 +132,17 @@ namespace XNoise
 
         public void StoreFinalizedTexture()
         {
+            if (_noise == null)
+            {
+                if (rtex == null) return;
+                var prevActive = RenderTexture.active;
+                RenderTexture.active = rtex;
+                tex = new Texture2D(rtex.width, rtex.height);
+                tex.ReadPixels(new Rect(0, 0, rtex.width, rtex.height), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prevActive;
+                return;
+            }
             tex = _noise.GetFinalizedTexture(GradientPresets.Grayscale);
             tex.Apply();
         }

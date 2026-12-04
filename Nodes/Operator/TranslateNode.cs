@@ -1,13 +1,16 @@
-﻿using UnityEngine;
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using CustomGraph;
 using LibNoise;
+using XNode;
 
 namespace XNoise
 {
     [CreateNodeMenu("NoiseGraph/Transformer/Translate")]
     [NodeTint(XNoiseNodeColors.Transformer)]
-    public class TranslateNode : XNoiseNode
+    public class TranslateNode : XNoiseNode, IShaderEmitter
     {
-
         [Input(ShowBackingValue.Always, ConnectionType.Override, TypeConstraint.Strict)]
         public ModuleBase Input;
 
@@ -25,6 +28,51 @@ namespace XNoise
                 GetInputValue<double>("Y", this.Y),
                 GetInputValue<double>("Z", this.Z),
                 GetInputValue<ModuleBase>("Input", this.Input));
+        }
+
+        public string EmitFunction(string funcName, IReadOnlyDictionary<Node, string> childNames)
+        {
+            return
+$@"float {funcName}(float3 coord)
+{{
+    float3 tcoord = TranslateCoord(coord, {Param("X", X)}, {Param("Y", Y)}, {Param("Z", Z)});
+    return {ChildFn("Input", childNames, "tcoord")};
+}}";
+        }
+
+        public IEnumerable<ShaderUniform> Uniforms
+        {
+            get
+            {
+                foreach (var portName in new[] { "X", "Y", "Z" })
+                {
+                    var port = GetInputPort(portName);
+                    if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
+                    {
+                        var raw = ((GraphBase)graph).originalStorage.GetFromGUID(bb.guid);
+                        float def = raw != null ? Convert.ToSingle(raw) : 0f;
+                        yield return new ShaderUniform($"_{bb.variableName}", def);
+                    }
+                }
+            }
+        }
+
+        public IEnumerable<string> RequiredIncludes => new[] { "Translate.cginc" };
+
+        private string Param(string portName, double backingValue)
+        {
+            var port = GetInputPort(portName);
+            if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
+                return $"_{bb.variableName}";
+            return backingValue.ToString("F6", CultureInfo.InvariantCulture);
+        }
+
+        private string ChildFn(string portName, IReadOnlyDictionary<Node, string> childNames, string coordVar = "coord")
+        {
+            var port = GetInputPort(portName);
+            if (port != null && port.IsConnected && childNames.TryGetValue(port.Connection.node, out var fn))
+                return $"{fn}({coordVar})";
+            return "0.0";
         }
     }
 }
