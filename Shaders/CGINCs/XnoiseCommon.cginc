@@ -12,6 +12,19 @@ sampler2D _TurbulenceMap;
 float4 _TurbulenceMap_ST;
 float _TurbulencePower;
 
+// UV of the sample being evaluated. Generated single-pass shaders set it at the start of the
+// fragment so coordinate operators can reproduce ApplyTransformOperations (see Rotate.cginc).
+static float2 _XNoiseSampleUV;
+
+// Offset that ApplyTransformOperations adds from _TurbulenceMap (same math, kept separate so the
+// legacy shaders' code path is unchanged).
+float3 GetTurbulenceOffset(float2 uv)
+{
+    float4 turbulence = tex2D(_TurbulenceMap, uv).xyzw;
+    turbulence = (turbulence - 0.5) * 2.0;
+    return turbulence.xyz * UNIT_SCALE;
+}
+
 float3 ApplyTransformOperations(float3 p, float2 uv)
 {
     // Apply Scale

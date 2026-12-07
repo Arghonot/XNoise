@@ -78,10 +78,16 @@ namespace XNoise
             int h = Height == 0 ? width / 2 : Height;
             var mat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             int passIndex = (int)projectionMode; // PLANAR=0, SPHERICAL=1, CYLINDRICAL=2
+
+            // Same coordinate uniforms (origin, rotation, scale, turbulence map) as the per-node GPU path.
+            var datas = new GPURenderingDatas(new Vector2(width, h), (ProjectionType)projectionMode, RenderingAreaData.standardCartesian);
+            GPUSurfaceNoiseExecutor.ApplyCoordinateUniforms(mat, datas);
+
             rtex?.Release();
             rtex = new RenderTexture(width, h, 0, RenderTextureFormat.RFloat);
             Graphics.Blit(Texture2D.blackTexture, rtex, mat, passIndex);
             Object.DestroyImmediate(mat);
+            datas.displacementMap?.Release();
         }
 
         private void RenderNormalMapFromRtex()

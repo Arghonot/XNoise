@@ -3,7 +3,12 @@ Shader "Xnoise/Generated/TestPerlinAdd_renderer"
 {
     Properties
     {
-        _Freq2("Freq2", Float) = 0.00
+        _Radius("Radius", Float) = 1.0
+        _OffsetPosition("Offset", Vector) = (0, 0, 0, 0)
+        _Rotation("Rotation", Vector) = (0, 0, 0, 1)
+        _Scale("Scale", Vector) = (1, 1, 1, 1)
+        _TurbulenceMap("Turbulence Map", 2D) = "black" {}
+        _Freq2("Freq2", Float) = 0.0
     }
     SubShader
     {
@@ -12,8 +17,9 @@ Shader "Xnoise/Generated/TestPerlinAdd_renderer"
 
         CGINCLUDE
         #include "UnityCG.cginc"
-        #include "../CGINCs/noiseSimplex.cginc"
         #include "../CGINCs/LibnoiseUtils.cginc"
+        #include "../CGINCs/XnoiseCommon.cginc"
+        #include "../CGINCs/noiseSimplex.cginc"
         #include "../CGINCs/Perlin.cginc"
 
         float _Freq2;
@@ -31,10 +37,8 @@ Shader "Xnoise/Generated/TestPerlinAdd_renderer"
 
         float xn_0(float3 coord)
                     {
-                        return Normalize(GetPerlin(coord, 22.000000, _Freq2, 2.000000, 0.500000, 6.000000));
+                        return Normalize(GetPerlin(coord, 22.0, _Freq2, 2.0, 0.5, 6.0));
                     }
-        
-        
         ENDCG
 
         Pass
@@ -46,7 +50,8 @@ Shader "Xnoise/Generated/TestPerlinAdd_renderer"
 
             float frag_planar(v2f i) : SV_Target
             {
-                float3 coord = GetPlanarCartesianFromUV(i.uv, float3(0.0, 0.0, 0.0));
+                _XNoiseSampleUV = i.uv;
+                float3 coord = GetPointPlanarFromUV(i.uv);
                 return xn_0(coord);
             }
             ENDCG
@@ -61,7 +66,8 @@ Shader "Xnoise/Generated/TestPerlinAdd_renderer"
 
             float frag_spherical(v2f i) : SV_Target
             {
-                float3 coord = GetSphericalCartesianFromUV(i.uv, 1.0);
+                _XNoiseSampleUV = i.uv;
+                float3 coord = GetPointSphericalFromUV(i.uv);
                 return xn_0(coord);
             }
             ENDCG
@@ -76,7 +82,8 @@ Shader "Xnoise/Generated/TestPerlinAdd_renderer"
 
             float frag_cylindrical(v2f i) : SV_Target
             {
-                float3 coord = GetCylindricalCartesianFromUV(i.uv, float3(0.0, 0.0, 0.0), 1.0);
+                _XNoiseSampleUV = i.uv;
+                float3 coord = GetPointCylindricalFromUV(i.uv);
                 return xn_0(coord);
             }
             ENDCG

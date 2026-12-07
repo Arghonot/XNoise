@@ -14,14 +14,10 @@ namespace XNoise
                 var graph = AssetDatabase.LoadAssetAtPath<XnoiseGraph>(path);
                 if (graph == null) continue;
 
-                try
-                {
-                    XNoiseShaderGenerator.GenerateAndSave(graph);
-                }
-                catch (System.Exception e)
-                {
-                    Debug.LogWarning($"[XNoise] Could not emit shader for '{graph.name}': {e.Message}");
-                }
+                // Generation never throws for invalid graphs: it reports diagnostics and keeps the
+                // previously generated shader untouched.
+                var result = XNoiseShaderGenerator.GenerateShaderAsset(graph);
+                XNoiseShaderGenerator.LogResult(result, graph, $"graph '{graph.name}' ({path})", LogType.Error);
 
                 var rendererNodes = graph.nodes.OfType<RendererNode>().ToList();
                 for (int i = 0; i < rendererNodes.Count; i++)
@@ -29,14 +25,9 @@ namespace XNoise
                     var shaderName = rendererNodes.Count == 1
                         ? $"{graph.name}_renderer"
                         : $"{graph.name}_renderer_{i}";
-                    try
-                    {
-                        XNoiseShaderGenerator.GenerateAndSave(rendererNodes[i], graph, shaderName);
-                    }
-                    catch (System.Exception e)
-                    {
-                        Debug.LogWarning($"[XNoise] Could not emit shader for renderer node in '{graph.name}': {e.Message}");
-                    }
+                    var rendererResult = XNoiseShaderGenerator.GenerateShaderAsset(rendererNodes[i], graph, shaderName);
+                    XNoiseShaderGenerator.LogResult(rendererResult, graph,
+                        $"renderer node '{rendererNodes[i].name}' in graph '{graph.name}' ({path})", LogType.Warning);
                 }
             }
             return paths;

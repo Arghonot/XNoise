@@ -153,16 +153,26 @@ namespace Xnoise
             return _renderedTexture;
         }
 
+        /// <summary>
+        /// Binds the coordinate uniforms of XnoiseCommon.cginc (origin, rotation, scale, radius and
+        /// turbulence map) from the rendering datas. Used by the per-node generator shaders and by
+        /// generated single-pass shaders so both map UVs to the same coordinates.
+        /// </summary>
+        public static void ApplyCoordinateUniforms(Material material, GPURenderingDatas renderingDatas)
+        {
+            material.SetVector("_Rotation", renderingDatas.quaternionRotation);
+            material.SetVector("_OffsetPosition", renderingDatas.origin);
+            material.SetFloat("_Radius", 1f);
+            material.SetFloat("_TurbulencePower", renderingDatas.turbulencePower);
+            material.SetVector("_Scale", renderingDatas.scale);
+            material.SetTexture("_TurbulenceMap", renderingDatas.displacementMap);
+        }
+
         public static RenderTexture GetImage(Material material, GPURenderingDatas renderingDatas, bool isGenerator = false)
         {
             if (isGenerator)
             {
-                material.SetVector("_Rotation", renderingDatas.quaternionRotation);
-                material.SetVector("_OffsetPosition", renderingDatas.origin);
-                material.SetFloat("_Radius", 1f);
-                material.SetFloat("_TurbulencePower", renderingDatas.turbulencePower);
-                material.SetVector("_Scale", renderingDatas.scale);
-                material.SetTexture("_TurbulenceMap", renderingDatas.displacementMap);
+                ApplyCoordinateUniforms(material, renderingDatas);
             }
 
             RenderTexture rdB = RenderTextureCollection.GetFromStack(renderingDatas.size);

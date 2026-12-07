@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using CustomGraph;
 using LibNoise;
 using XNode;
@@ -28,12 +27,14 @@ namespace XNoise
                 GetInputValue<ModuleBase>("Input", this.Input));
         }
 
+        // Matches the legacy per-node GPU path (RotateTransformer.GetValueGPU), which adds the angles
+        // to the rendering rotation applied by ApplyTransformOperations (see Rotate.cginc).
         public string EmitFunction(string funcName, IReadOnlyDictionary<Node, string> childNames)
         {
             return
 $@"float {funcName}(float3 coord)
 {{
-    float3 rcoord = RotateCoord(coord, {Param("XDegrees", XDegrees)}, {Param("YDegrees", YDegrees)}, {Param("ZDegrees", ZDegrees)});
+    float3 rcoord = XNoiseRotateLikeRenderer(coord, float3({Param("XDegrees", XDegrees)}, {Param("YDegrees", YDegrees)}, {Param("ZDegrees", ZDegrees)}));
     return {ChildFn("Input", childNames, "rcoord")};
 }}";
         }
@@ -62,7 +63,7 @@ $@"float {funcName}(float3 coord)
             var port = GetInputPort(portName);
             if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
                 return $"_{bb.variableName}";
-            return backingValue.ToString("F6", CultureInfo.InvariantCulture);
+            return ShaderLiteral.Float(backingValue);
         }
 
         private string ChildFn(string portName, IReadOnlyDictionary<Node, string> childNames, string coordVar = "coord")

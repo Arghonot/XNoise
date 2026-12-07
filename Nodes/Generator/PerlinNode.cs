@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using CustomGraph;
 using LibNoise;
 using XNode;
@@ -69,13 +68,14 @@ namespace XNoise
         };
 
         // Returns the HLSL expression for a parameter: uniform name if blackboard-connected,
-        // otherwise the backing value inlined as a float literal.
+        // otherwise the backing value inlined as a float literal with the precision the legacy
+        // GPU path uploads (Material.SetFloat).
         private string Param(string portName, double backingValue)
         {
             var port = GetInputPort(portName);
             if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
                 return $"_{bb.variableName}";
-            return backingValue.ToString("F6", CultureInfo.InvariantCulture);
+            return ShaderLiteral.Float(backingValue);
         }
     }
 }
