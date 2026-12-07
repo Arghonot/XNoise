@@ -123,19 +123,21 @@ namespace Xnoise
             return tex;
         }
 
-        public override Texture2D GetFinalizedTexture(object gradient)
+        public override Texture2D GetFinalizedTexture(object gradient) => CreateGrayscalePreview(_renderedTexture);
+
+        internal static Texture2D CreateGrayscalePreview(RenderTexture source)
         {
-            var preview = RenderTexture.GetTemporary(_renderedTexture.width, _renderedTexture.height, 0, RenderTextureFormat.ARGB32);
+            var preview = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
             var prevActive = RenderTexture.active;
             try
             {
-                RenderTexture.active = preview;
                 var mat = XNoiseShaderCache.GetMaterial(XNoiseShaderPaths.Visualizer);
-                mat.SetTexture("_Input", _renderedTexture);
-                Graphics.Blit(_renderedTexture, preview, mat);
+                mat.SetTexture("_Input", source);
+                Graphics.Blit(source, preview, mat);
+                RenderTexture.active = preview;
 
-                var tex = new Texture2D(_renderedTexture.width, _renderedTexture.height);
-                tex.ReadPixels(new Rect(0, 0, _renderedTexture.width, _renderedTexture.height), 0, 0);
+                var tex = new Texture2D(source.width, source.height);
+                tex.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
                 tex.Apply();
                 return tex;
             }
@@ -161,6 +163,8 @@ namespace Xnoise
         public static void ApplyCoordinateUniforms(Material material, GPURenderingDatas renderingDatas)
         {
             material.SetVector("_Rotation", renderingDatas.quaternionRotation);
+            var euler = renderingDatas.rotation;
+            material.SetVector("_XNoiseEuler", new Vector4(euler.x, euler.y, euler.z, 1f));
             material.SetVector("_OffsetPosition", renderingDatas.origin);
             material.SetFloat("_Radius", 1f);
             material.SetFloat("_TurbulencePower", renderingDatas.turbulencePower);

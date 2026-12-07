@@ -203,8 +203,8 @@ float snoise(float3 v)
 	const float4 D = float4(0.0, 0.5, 1.0, 2.0);
 	
 // First corner
-	float3 i = floor( v + dot(v, C.yyy) );
-	float3 x0 = v - i + dot(i, C.xxx);
+	precise float3 i = floor( v + dot(v, C.yyy) );
+	precise float3 x0 = v - i + dot(i, C.xxx);
 	
 // Other corners
 	float3 g = step(x0.yzx, x0.xyz);

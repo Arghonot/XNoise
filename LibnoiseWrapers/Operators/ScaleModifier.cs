@@ -5,7 +5,7 @@ namespace XNoise
 {
     public class ScaleModifier : LibNoise.Operator.Scale, INoiseStrategy
     {
-        public ScaleModifier(double x, double y, double z, ModuleBase input) : base(input) { }
+        public ScaleModifier(double x, double y, double z, ModuleBase input) : base(x, y, z, input) { }
 
         public double GetValueCPU(double x, double y, double z) => GetValue(x, y, z);
 

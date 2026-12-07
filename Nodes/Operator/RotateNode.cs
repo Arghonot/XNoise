@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using CustomGraph;
 using LibNoise;
@@ -34,8 +34,11 @@ namespace XNoise
             return
 $@"float {funcName}(float3 coord)
 {{
-    float3 rcoord = XNoiseRotateLikeRenderer(coord, float3({Param("XDegrees", XDegrees)}, {Param("YDegrees", YDegrees)}, {Param("ZDegrees", ZDegrees)}));
-    return {ChildFn("Input", childNames, "rcoord")};
+    float4 previous = _XNoiseSampleEuler;
+    float3 rcoord = XNoiseRotateSample(coord, float3({Param("XDegrees", XDegrees)}, {Param("YDegrees", YDegrees)}, {Param("ZDegrees", ZDegrees)}));
+    float value = {ChildFn("Input", childNames, "rcoord")};
+    _XNoiseSampleEuler = previous;
+    return value;
 }}";
         }
 
@@ -50,7 +53,7 @@ $@"float {funcName}(float3 coord)
                     {
                         var raw = ((GraphBase)graph).originalStorage.GetFromGUID(bb.guid);
                         float def = raw != null ? Convert.ToSingle(raw) : 0f;
-                        yield return new ShaderUniform($"_{bb.variableName}", def);
+                        yield return new ShaderUniform(ShaderUniform.NameFor(bb), def);
                     }
                 }
             }
@@ -62,7 +65,7 @@ $@"float {funcName}(float3 coord)
         {
             var port = GetInputPort(portName);
             if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
-                return $"_{bb.variableName}";
+                return ShaderUniform.NameFor(bb);
             return ShaderLiteral.Float(backingValue);
         }
 

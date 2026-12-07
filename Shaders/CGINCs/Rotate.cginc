@@ -24,36 +24,23 @@ float3 RotateCoord(float3 coord, float xDeg, float yDeg, float zDeg)
     return mul(rot, coord);
 }
 
-// Same convention as UnityEngine.Quaternion.Euler: rotate around Z, then X, then Y (degrees).
-float4 XNoiseEulerToQuaternion(float3 eulerDegrees)
-{
-    float3 h = radians(eulerDegrees) * 0.5;
-    float sx = sin(h.x); float cx = cos(h.x);
-    float sy = sin(h.y); float cy = cos(h.y);
-    float sz = sin(h.z); float cz = cos(h.z);
-    return float4(
-        cy * sx * cz + sy * cx * sz,
-        sy * cx * cz - cy * sx * sz,
-        cy * cx * sz - sy * sx * cz,
-        cy * cx * cz + sy * sx * sz);
-}
-
-// q * v * q^-1, written exactly like ApplyTransformOperations.
-float3 XNoiseRotateByQuaternion(float4 q, float3 p)
-{
-    float3 t = 2.0 * cross(q.xyz, p);
-    return p + q.w * t + cross(q.xyz, t);
-}
-
-// Rotate operator as rendered by the legacy per-node GPU path (RotateTransformer.GetValueGPU):
-// the angles are added to the renderer's rotation, which ApplyTransformOperations applies after
-// scale and offset but before the turbulence offset. With an identity renderer rotation this is
-// R * (coord - turbulence) + turbulence, written so that zero angles return coord exactly.
 float3 XNoiseRotateLikeRenderer(float3 coord, float3 eulerDegrees)
 {
+    // Older generated assets pass only the coordinate and do not initialize sample state.
     float4 q = XNoiseEulerToQuaternion(eulerDegrees);
-    float3 turbulence = GetTurbulenceOffset(_XNoiseSampleUV);
-    return XNoiseRotateByQuaternion(q, coord) + (turbulence - XNoiseRotateByQuaternion(q, turbulence));
+    float3 displacement = GetTurbulenceOffset(_XNoiseSampleUV);
+    float3 position = coord - displacement;
+    float3 t = 2.0 * cross(q.xyz, position);
+    return position + q.w * t + cross(q.xyz, t) + displacement;
 }
 
+float3 XNoiseRotateSample(float3 coord, float3 eulerDegrees)
+{
+    if (all(eulerDegrees == 0.0))
+        return coord;
+
+    _XNoiseSampleEuler.xyz += eulerDegrees;
+    _XNoiseSampleEuler.w = 1.0;
+    return XNoiseSamplePoint(_XNoiseOrigin);
+}
 #endif

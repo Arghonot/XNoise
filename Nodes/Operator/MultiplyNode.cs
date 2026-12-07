@@ -24,7 +24,7 @@ namespace XNoise
             return
 $@"float {funcName}(float3 coord)
 {{
-    return clamp({ChildFn("SourceA", childNames)} * {ChildFn("SourceB", childNames)}, 0.0, 1.0);
+    return {ChildFn("SourceA", childNames)} * {ChildFn("SourceB", childNames)};
 }}";
         }
 

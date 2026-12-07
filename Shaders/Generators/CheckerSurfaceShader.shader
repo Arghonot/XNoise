@@ -1,4 +1,4 @@
-﻿Shader "Xnoise/Generators/CheckerSurfaceShader"
+Shader "Xnoise/Generators/CheckerSurfaceShader"
 {
     Properties
     {
@@ -17,6 +17,7 @@
         #include "UnityCG.cginc"
         #include "../CGINCs/LibnoiseUtils.cginc"
         #include "../CGINCs/XnoiseCommon.cginc"
+        #include "../CGINCs/Checker.cginc"
 
         struct appdata
         {
@@ -39,14 +40,6 @@
             return o;
         }
 
-        float GetColor(float x, float y, float z)
-        {
-            int ix = (int)(floor(x));
-            int iy = (int)(floor(y));
-            int iz = (int)(floor(z));
-
-            return (ix & 1 ^ iy & 1 ^ iz & 1) != 0 ? -1.0 : 1.0;
-        }
         ENDCG
         Pass
         {
@@ -58,10 +51,7 @@
 
             float frag_Planar(v2f i) : SV_Target
             {
-                float3 coord = GetPlanarCartesianFromUV(i.uv, _OffsetPosition) * 2;
-                float3 transformedPos = ApplyTransformOperations(coord, i.uv);
-                return Normalize(GetColor(coord.x, coord.y, coord.z));
-
+                return GetChecker(GetPointPlanarFromUV(i.uv) * 2.0);
             }
             ENDCG
         }
@@ -75,11 +65,7 @@
 
             float frag_Spherical(v2f i) : SV_Target
             {
-                float3 coord = GetSphericalCartesianFromUV(i.uv, _Radius);
-                coord += float3(10.0, 0.0, 0.0);
-                float3 transformedPos = ApplyTransformOperations(coord, i.uv);
-
-                return Normalize(GetColor(transformedPos.x, transformedPos.y, transformedPos.z));
+                return GetChecker(GetPointSphericalFromUV(i.uv) * 2.0);
             }
             ENDCG
         }
@@ -93,8 +79,7 @@
 
             float frag_Cylindrical(v2f i) : SV_Target
             {
-                float3 coord = GetCylindricalCartesianFromUV(i.uv, _OffsetPosition.xyz, _Radius);
-                return Normalize(GetColor(coord.x, coord.y, coord.z));
+                return GetChecker(GetPointCylindricalFromUV(i.uv) * 2.0);
             }
             ENDCG
         }

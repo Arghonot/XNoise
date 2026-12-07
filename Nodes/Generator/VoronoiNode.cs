@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using CustomGraph;
 using LibNoise.Generator;
 using UnityEngine;
@@ -51,7 +50,7 @@ namespace XNoise
                     {
                         var raw = ((GraphBase)graph).originalStorage.GetFromGUID(bb.guid);
                         float def = raw != null ? Convert.ToSingle(raw) : 0f;
-                        yield return new ShaderUniform($"_{bb.variableName}", def);
+                        yield return new ShaderUniform(ShaderUniform.NameFor(bb), def);
                     }
                 }
             }
@@ -68,8 +67,8 @@ namespace XNoise
         {
             var port = GetInputPort(portName);
             if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
-                return $"_{bb.variableName}";
-            return backingValue.ToString("F6", CultureInfo.InvariantCulture);
+                return ShaderUniform.NameFor(bb);
+            return ShaderLiteral.Float(backingValue);
         }
     }
 }

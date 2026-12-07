@@ -17,7 +17,7 @@ namespace XNoise
             return
             $@"float {funcName}(float3 coord)
             {{
-                return GetChecker(coord);
+                return GetChecker(coord * 2.0);
             }}";
         }
 

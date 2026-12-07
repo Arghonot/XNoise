@@ -141,12 +141,7 @@ namespace XNoise
             if (_noise == null)
             {
                 if (rtex == null) return;
-                var prevActive = RenderTexture.active;
-                RenderTexture.active = rtex;
-                tex = new Texture2D(rtex.width, rtex.height);
-                tex.ReadPixels(new Rect(0, 0, rtex.width, rtex.height), 0, 0);
-                tex.Apply();
-                RenderTexture.active = prevActive;
+                tex = GPUSurfaceNoiseExecutor.CreateGrayscalePreview(rtex);
                 return;
             }
             tex = _noise.GetFinalizedTexture(GradientPresets.Grayscale);

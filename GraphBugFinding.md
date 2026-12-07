@@ -1,5 +1,27 @@
 # Graph findings during XNOISE-001 (edit-time shader compilation)
 
+## Findings in the continuation from f995d13b0522
+
+### Billow variable nodes display an empty cached name
+
+1. Load `Assets/Graphs/Billow.asset` in the demo project.
+2. Read the cached `variableName` on the variable nodes connected to Billow's
+   inputs. Look up the same nodes' GUIDs in the graph's original blackboard.
+
+The node names should identify the variables selected by GUID. The serialized
+cached names are empty even though the GUIDs resolve to values and names in
+the blackboard. The previous shader generator attempted to use the same
+uniform name for those distinct variables and rejected the graph. The generator
+now reads names from the blackboard by GUID. No changes were made to the
+variable node editor or the asset. The interactive display was not inspected.
+
+The following sections record observations from the earlier implementation.
+In the current demo checkout, the original `Assets/Graphs/TestPerlinAdd.asset`
+is absent. The generated shader still records the Perlin-to-Rotate output
+topology. The current batch probe used a temporary graph with that topology.
+
+## Earlier implementation findings
+
 Scope: the problems found while I verified the single-pass shader compiler against the legacy
 per-node GPU evaluator. I did not fix any graph-editing problems here because that is outside this
 ticket. Every check below ran in batch mode (Unity 6000.0.64f1, Direct3D11). I could not open the

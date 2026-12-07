@@ -56,13 +56,12 @@ namespace XNoise
     {
         public const string OutputFolder = "Assets/XNoise/Shaders/Generated";
         public const string ShaderNamePrefix = "Xnoise/Generated/";
-        private const string StagingSuffix = "__XNoiseStaging";
 
         // Uniforms declared by XnoiseCommon.cginc, which every generated shader includes.
         private static readonly HashSet<string> ReservedUniforms = new HashSet<string>
         {
             "_Radius", "_OffsetPosition", "_Scale", "_Rotation", "_TurbulenceMap", "_TurbulenceMap_ST",
-            "_TurbulencePower", "_XNoiseSampleUV"
+            "_TurbulencePower", "_XNoiseSampleUV", "_XNoiseEuler"
         };
 
         private static readonly string[] BaseIncludes = { "LibnoiseUtils.cginc", "XnoiseCommon.cginc" };
@@ -317,7 +316,7 @@ namespace XNoise
                 errors.Add($"{where} has type {value?.GetType().Name ?? "null"}, which cannot become a float shader uniform. Use a numeric variable.");
             }
 
-            var uniform = "_" + bb.variableName;
+            var uniform = ShaderUniform.NameFor(bb);
             if (!IdentifierRegex.IsMatch(uniform))
                 errors.Add($"{where}: the name '{bb.variableName}' is not a valid HLSL identifier. Rename it using letters, digits and '_' only.");
             else if (ReservedUniforms.Contains(uniform))
@@ -408,6 +407,7 @@ namespace XNoise
             sb.AppendLine("        _Radius(\"Radius\", Float) = 1.0");
             sb.AppendLine("        _OffsetPosition(\"Offset\", Vector) = (0, 0, 0, 0)");
             sb.AppendLine("        _Rotation(\"Rotation\", Vector) = (0, 0, 0, 1)");
+            sb.AppendLine("        [HideInInspector] _XNoiseEuler(\"Renderer Euler Angles\", Vector) = (0, 0, 0, 0)");
             sb.AppendLine("        _Scale(\"Scale\", Vector) = (1, 1, 1, 1)");
             sb.AppendLine("        _TurbulenceMap(\"Turbulence Map\", 2D) = \"black\" {}");
             foreach (var u in uniforms)
@@ -452,16 +452,16 @@ namespace XNoise
             sb.AppendLine();
 
             // Same coordinate mapping as the per-node generator shaders (XnoiseCommon.cginc).
-            AppendPass(sb, "PLANAR", rootFn, "GetPointPlanarFromUV(i.uv)");
-            AppendPass(sb, "SPHERICAL", rootFn, "GetPointSphericalFromUV(i.uv)");
-            AppendPass(sb, "CYLINDRICAL", rootFn, "GetPointCylindricalFromUV(i.uv)");
+            AppendPass(sb, "PLANAR", rootFn, "GetPointPlanarFromUV(i.uv)", 0);
+            AppendPass(sb, "SPHERICAL", rootFn, "GetPointSphericalFromUV(i.uv)", 1);
+            AppendPass(sb, "CYLINDRICAL", rootFn, "GetPointCylindricalFromUV(i.uv)", 2);
 
             sb.AppendLine("    }");
             sb.AppendLine("}");
             return sb.ToString().Replace("\r\n", "\n");
         }
 
-        private static void AppendPass(StringBuilder sb, string name, string rootFn, string coordExpr)
+        private static void AppendPass(StringBuilder sb, string name, string rootFn, string coordExpr, int projection)
         {
             var fragName = $"frag_{name.ToLowerInvariant()}";
             sb.AppendLine("        Pass");
@@ -474,6 +474,7 @@ namespace XNoise
             sb.AppendLine($"            float {fragName}(v2f i) : SV_Target");
             sb.AppendLine("            {");
             sb.AppendLine("                _XNoiseSampleUV = i.uv;");
+            sb.AppendLine($"                XNoiseBeginSample({projection}, i.uv);");
             sb.AppendLine($"                float3 coord = {coordExpr};");
             sb.AppendLine($"                return {rootFn}(coord);");
             sb.AppendLine("            }");
@@ -500,6 +501,7 @@ namespace XNoise
 
             var fullPath = Path.GetFullPath(assetPath);
             bool hadPrior = File.Exists(fullPath);
+            bool hadPriorMeta = File.Exists(fullPath + ".meta");
             byte[] priorBytes = hadPrior ? File.ReadAllBytes(fullPath) : null;
             string priorText = hadPrior ? File.ReadAllText(fullPath) : null;
 
@@ -518,8 +520,9 @@ namespace XNoise
             EnsureOutputFolder();
 
             // 1. Compile the candidate under a staging path in the same folder (same include resolution).
-            var stagingPath = $"{OutputFolder}/{sanitized}{StagingSuffix}.shader";
-            var stagingSource = source.Replace($"Shader \"{fullName}\"", $"Shader \"Hidden/XNoiseStaging/{shaderName}\"");
+            var stagingName = "XNoiseStaging_" + Guid.NewGuid().ToString("N");
+            var stagingPath = $"{OutputFolder}/{stagingName}.shader";
+            var stagingSource = source.Replace($"Shader \"{fullName}\"", $"Shader \"Hidden/{stagingName}\"");
             try
             {
                 File.WriteAllText(Path.GetFullPath(stagingPath), stagingSource);
@@ -543,6 +546,7 @@ namespace XNoise
                 if (AssetDatabase.LoadMainAssetAtPath(stagingPath) != null || File.Exists(Path.GetFullPath(stagingPath)))
                     AssetDatabase.DeleteAsset(stagingPath);
                 if (File.Exists(Path.GetFullPath(stagingPath))) File.Delete(Path.GetFullPath(stagingPath));
+                if (File.Exists(Path.GetFullPath(stagingPath + ".meta"))) File.Delete(Path.GetFullPath(stagingPath + ".meta"));
             }
 
             // 2. Publish in place so the asset keeps its GUID; roll back on failure.
@@ -576,7 +580,9 @@ namespace XNoise
                     }
                     else
                     {
-                        AssetDatabase.DeleteAsset(assetPath);
+                        if (!hadPriorMeta) AssetDatabase.DeleteAsset(assetPath);
+                        if (File.Exists(fullPath)) File.Delete(fullPath);
+                        if (!hadPriorMeta && File.Exists(fullPath + ".meta")) File.Delete(fullPath + ".meta");
                         errors.Add($"The partially written {assetPath} was removed.");
                     }
                 }

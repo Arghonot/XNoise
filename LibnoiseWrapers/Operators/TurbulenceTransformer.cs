@@ -54,7 +54,14 @@ namespace XNoise
 
             datas.displacementMap = GPUSurfaceNoiseExecutor.GetImage(materialGPU, datas);
 
-            return ((INoiseStrategy)Modules[0]).GetValueGPU(datas);
+            try
+            {
+                return ((INoiseStrategy)Modules[0]).GetValueGPU(datas);
+            }
+            finally
+            {
+                datas.displacementMap = tmpTurbulence;
+            }
 
         }
     }

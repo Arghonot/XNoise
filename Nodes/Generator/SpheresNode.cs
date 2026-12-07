@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using UnityEngine;
 using XNode;
 
@@ -21,7 +20,7 @@ namespace XNoise
 
         public string EmitFunction(string funcName, IReadOnlyDictionary<Node, string> childNames)
         {
-            string freq = frequency.ToString("F6", CultureInfo.InvariantCulture);
+            string freq = ShaderLiteral.Float(frequency);
             return
             $@"float {funcName}(float3 coord)
             {{

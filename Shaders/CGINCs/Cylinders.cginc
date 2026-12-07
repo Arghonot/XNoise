@@ -4,10 +4,9 @@
 // Requires: LibnoiseUtils.cginc (Normalize)
 float GetCylinders(float3 coord, float frequency)
 {
-    float distFromCenter = sqrt(coord.x * coord.x + coord.z * coord.z);
-    float distFromSmaller = frac(distFromCenter * frequency);
-    float distFromLarger = 1.0 - distFromSmaller;
-    return Normalize(1.0 - min(distFromSmaller, distFromLarger) * 4.0);
+    precise float2 scaled = coord.xz * frequency;
+    precise float distanceFromCenter = sqrt(scaled.x * scaled.x + scaled.y * scaled.y);
+    return Normalize(1.0 - frac(distanceFromCenter) * 4.0);
 }
 
 #endif

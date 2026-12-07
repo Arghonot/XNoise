@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using CustomGraph;
 using LibNoise;
 using LibNoise.Operator;
@@ -32,7 +31,8 @@ namespace XNoise
             return
 $@"float {funcName}(float3 coord)
 {{
-    return clamp({ChildFn("Input", childNames)} * {Param("Scale", Scale)} + {Param("Bias", Bias)}, 0.0, 1.0);
+    precise float value = {ChildFn("Input", childNames)} * {Param("Scale", Scale)} + {Param("Bias", Bias)};
+    return value;
 }}";
         }
 
@@ -47,7 +47,7 @@ $@"float {funcName}(float3 coord)
                     {
                         var raw = ((GraphBase)graph).originalStorage.GetFromGUID(bb.guid);
                         float def = raw != null ? Convert.ToSingle(raw) : 0f;
-                        yield return new ShaderUniform($"_{bb.variableName}", def);
+                        yield return new ShaderUniform(ShaderUniform.NameFor(bb), def);
                     }
                 }
             }
@@ -59,8 +59,8 @@ $@"float {funcName}(float3 coord)
         {
             var port = GetInputPort(portName);
             if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
-                return $"_{bb.variableName}";
-            return backingValue.ToString("F6", CultureInfo.InvariantCulture);
+                return ShaderUniform.NameFor(bb);
+            return ShaderLiteral.Float(backingValue);
         }
 
         private string ChildFn(string portName, IReadOnlyDictionary<Node, string> childNames, string coordVar = "coord")

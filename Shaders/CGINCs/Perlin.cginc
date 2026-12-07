@@ -3,7 +3,7 @@
 
 float GetPerlin(float3 position, float seed, float frequency, float lacunarity, float persistence, float octaves)
 {
-    float value = 0.0;
+    precise float value = 0.0;
     float signal = 0.0;
     float curPersistence = 1.0;
     float nx, ny, nz;

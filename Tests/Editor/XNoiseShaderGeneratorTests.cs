@@ -209,8 +209,9 @@ namespace XNoise.Tests
             var source = XNoiseShaderGenerator.Generate(graph);
 
             Assert.Less(source.IndexOf("float xn_0(float3 coord)"), source.IndexOf("float xn_1(float3 coord)"));
-            StringAssert.Contains("XNoiseRotateLikeRenderer(coord, float3(12.5, 0.0, 0.0))", source);
-            StringAssert.Contains("return xn_0(rcoord);", source);
+            StringAssert.Contains("XNoiseRotateSample(coord, float3(12.5, 0.0, 0.0))", source);
+            StringAssert.Contains("float value = xn_0(rcoord);", source);
+            StringAssert.Contains("_XNoiseSampleEuler = previous;", source);
             StringAssert.Contains("return xn_1(coord);", source);
         }
 
@@ -230,6 +231,33 @@ namespace XNoise.Tests
             StringAssert.Contains("_Freq(\"Freq\", Float) = 0.005", source);
             StringAssert.Contains("float _Freq;", source);
             StringAssert.Contains("GetPerlin(coord, 7.0, _Freq, 2.1, 0.45, 5.0)", source);
+        }
+
+        [Test]
+        public void Generate_UsesStorageNameWhenCachedBlackboardNameIsEmpty()
+        {
+            var graph = PerlinGraph();
+            graph.blackboard.InitializeBlackboard();
+            var guid = graph.originalStorage.Add(typeof(double), "Frequency");
+            graph.originalStorage.SetValue(guid, 0.005);
+            var variable = AddNode<BlackBoardVariable>(graph, "Frequency variable");
+            variable.SetVariable("", guid, 0);
+            Connect(variable, graph.nodes.OfType<PerlinNode>().Single(), "frequency");
+
+            var source = XNoiseShaderGenerator.Generate(graph);
+            StringAssert.Contains("_Frequency(\"Frequency\", Float) = 0.005", source);
+            StringAssert.Contains("GetPerlin(coord, 7.0, _Frequency, 2.1, 0.45, 5.0)", source);
+        }
+
+        [Test]
+        public void Generate_ConstEmitsRawValue()
+        {
+            var graph = NewGraph("UnitConst");
+            var constant = AddNode<ConstNode>(graph, "Const");
+            constant.value = 0.125;
+            Connect(constant, graph.rootNode, "Input");
+
+            StringAssert.Contains("return 0.125;", XNoiseShaderGenerator.Generate(graph));
         }
     }
 }

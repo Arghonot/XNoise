@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using CustomGraph;
 using XNode;
 
 namespace XNoise
@@ -13,6 +15,16 @@ namespace XNoise
         public readonly string Name;
         public readonly float Default;
         public ShaderUniform(string name, float defaultValue) { Name = name; Default = defaultValue; }
+
+        public static string NameFor(BlackBoardVariable variable)
+        {
+            var storage = ((GraphBase)variable.graph).originalStorage;
+            var name = storage.GetName(variable.guid);
+            if (!string.IsNullOrEmpty(name) && storage.GetAllNames().Count(other => other == name) == 1)
+                return "_" + name;
+
+            return "_XNoiseVariable_" + variable.guid.Replace("-", "_");
+        }
     }
 
     /// <summary>
