@@ -13,6 +13,7 @@
         #include "UnityCG.cginc"
         #include "../CGINCs/LibnoiseUtils.cginc"
         #include "../CGINCs/XnoiseCommon.cginc"
+        #include "../CGINCs/Cylinders.cginc"
 
         struct appdata
         {
@@ -37,18 +38,6 @@
             return o;
         }
 
-        float ComputeCylinder(float x, float y, float z)
-        {
-            x *= _Frequency;
-            z *= _Frequency;
-            float dfc = sqrt(x * x + z * z);
-            float dfss = dfc - floor(dfc);
-            float dfls = /*1.0 - */dfss;
-            float nd = min(dfss, dfls);
-
-            return 1.0 - (nd * 4.0);
-        }
-
         ENDCG
         Pass
         {
@@ -60,7 +49,7 @@
             float frag_Planar(v2f i) : SV_Target
             {
                 float3 coord = GetPointPlanarFromUV(i.uv);
-                return Normalize(ComputeCylinder(coord.x, coord.y, coord.z));
+                return GetCylinders(coord, _Frequency);
             }
             ENDCG
         }
@@ -76,7 +65,7 @@
             {
                 float3 coord = GetPointSphericalFromUV(i.uv);
                 if (length(coord) <= 2) coord += float3(10.0, 0.0, 0.0);
-                return Normalize(ComputeCylinder(coord.x, coord.y, coord.z));
+                return GetCylinders(coord, _Frequency);
             }
             ENDCG
         }
@@ -91,7 +80,7 @@
             float frag_Cylindrical(v2f i) : SV_Target
             {
                 float3 coord = GetPointCylindricalFromUV(i.uv);
-                return Normalize(ComputeCylinder(coord.x, coord.y, coord.z));
+                return GetCylinders(coord, _Frequency);
             }
             ENDCG
         }

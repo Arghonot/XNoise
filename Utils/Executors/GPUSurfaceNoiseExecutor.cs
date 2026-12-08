@@ -50,22 +50,29 @@ namespace Xnoise
             base.GeneratePlanar(left, right, top, bottom, isSeamless);
             datas = new GPURenderingDatas(new Vector2(Width, Height), ProjectionType.Planar, RenderingAreaData.standardCartesian);
 
+            RenderTexture displacementRt = null;
             if (texture2d != null)
             {
-                RenderTexture rt = new RenderTexture(texture2d.width / 2, texture2d.height / 2, 0);
-                RenderTexture.active = rt;
-                // Copy your texture ref to the render texture
-                Graphics.Blit(texture2d, rt);
-                datas.displacementMap = rt;
+                displacementRt = RenderTexture.GetTemporary(texture2d.width / 2, texture2d.height / 2, 0);
+                Graphics.Blit(texture2d, displacementRt);
+                datas.displacementMap = displacementRt;
             }
-            // set texture here
+
+            _renderedTexture?.Release();
             _renderedTexture = _generator.GetValueGPU(datas);
+
+            if (displacementRt != null)
+            {
+                RenderTexture.ReleaseTemporary(displacementRt);
+                datas.displacementMap = null;
+            }
         }
 
         public override void GenerateCylindrical(double angleMin, double angleMax, double heightMin, double heightMax)
         {
             base.GenerateCylindrical(angleMin, angleMax, heightMin, heightMax);
             GPURenderingDatas datas = new GPURenderingDatas(new Vector2(Width, Height), ProjectionType.Cylindrical, RenderingAreaData.standardCylindrical);
+            _renderedTexture?.Release();
             _renderedTexture = _generator.GetValueGPU(datas);
         }
 
@@ -73,27 +80,33 @@ namespace Xnoise
         {
             base.GenerateSpherical(south, north, west, east);
             GPURenderingDatas datas = new GPURenderingDatas(new Vector2(Width, Height), ProjectionType.Spherical, RenderingAreaData.standardSpherical);
-
+            _renderedTexture?.Release();
             _renderedTexture = _generator.GetValueGPU(datas);
         }
 
         public override Texture2D GetNormalMap(float intensity)
         {
-            RenderTexture preview = new RenderTexture(_renderedTexture.width, _renderedTexture.height, 0, RenderTextureFormat.ARGB32);
-            RenderTexture.active = preview;
-            var mat = XNoiseShaderCache.GetMaterial(XNoiseShaderPaths.ToNormalMap);
+            var preview = RenderTexture.GetTemporary(_renderedTexture.width, _renderedTexture.height, 0, RenderTextureFormat.ARGB32);
+            var prevActive = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = preview;
+                var mat = XNoiseShaderCache.GetMaterial(XNoiseShaderPaths.ToNormalMap);
+                mat.SetTexture("_HeightMap", _renderedTexture);
+                mat.SetFloat("_Intensity", intensity);
+                mat.SetVector("_TexelSize", new Vector4(_renderedTexture.width, _renderedTexture.height, 0, 0));
+                Graphics.Blit(_renderedTexture, preview, mat);
 
-            mat.SetTexture("_HeightMap", _renderedTexture);
-            mat.SetFloat("_Intensity", intensity);
-            mat.SetVector("_TexelSize", new Vector4(_renderedTexture.width, _renderedTexture.height, 0, 0));
-
-            Graphics.Blit(_renderedTexture, preview, mat);
-
-            var tex = new Texture2D(_renderedTexture.width, _renderedTexture.height);
-            tex.ReadPixels(new Rect(0, 0, _renderedTexture.width, _renderedTexture.height), 0, 0);
-            tex.Apply();
-
-            return tex;
+                var tex = new Texture2D(_renderedTexture.width, _renderedTexture.height);
+                tex.ReadPixels(new Rect(0, 0, _renderedTexture.width, _renderedTexture.height), 0, 0);
+                tex.Apply();
+                return tex;
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+                RenderTexture.ReleaseTemporary(preview);
+            }
         }
 
         /// <summary>
@@ -110,19 +123,29 @@ namespace Xnoise
             return tex;
         }
 
-        public override Texture2D GetFinalizedTexture(object gradient)
+        public override Texture2D GetFinalizedTexture(object gradient) => CreateGrayscalePreview(_renderedTexture);
+
+        internal static Texture2D CreateGrayscalePreview(RenderTexture source)
         {
-            RenderTexture preview = new RenderTexture(_renderedTexture.width, _renderedTexture.height, 0, RenderTextureFormat.ARGB32);
-            RenderTexture.active = preview;
-            var mat = XNoiseShaderCache.GetMaterial(XNoiseShaderPaths.Visualizer);
+            var preview = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
+            var prevActive = RenderTexture.active;
+            try
+            {
+                var mat = XNoiseShaderCache.GetMaterial(XNoiseShaderPaths.Visualizer);
+                mat.SetTexture("_Input", source);
+                Graphics.Blit(source, preview, mat);
+                RenderTexture.active = preview;
 
-            mat.SetTexture("_Input", _renderedTexture);
-            Graphics.Blit(_renderedTexture, preview, mat);
-            var tex = new Texture2D(_renderedTexture.width, _renderedTexture.height);
-            tex.ReadPixels(new Rect(0, 0, _renderedTexture.width, _renderedTexture.height), 0, 0);
-            tex.Apply();
-
-            return tex;
+                var tex = new Texture2D(source.width, source.height);
+                tex.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
+                tex.Apply();
+                return tex;
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+                RenderTexture.ReleaseTemporary(preview);
+            }
         }
 
         public RenderTexture GetRenderTexture()
@@ -132,16 +155,28 @@ namespace Xnoise
             return _renderedTexture;
         }
 
+        /// <summary>
+        /// Binds the coordinate uniforms of XnoiseCommon.cginc (origin, rotation, scale, radius and
+        /// turbulence map) from the rendering datas. Used by the per-node generator shaders and by
+        /// generated single-pass shaders so both map UVs to the same coordinates.
+        /// </summary>
+        public static void ApplyCoordinateUniforms(Material material, GPURenderingDatas renderingDatas)
+        {
+            material.SetVector("_Rotation", renderingDatas.quaternionRotation);
+            var euler = renderingDatas.rotation;
+            material.SetVector("_XNoiseEuler", new Vector4(euler.x, euler.y, euler.z, 1f));
+            material.SetVector("_OffsetPosition", renderingDatas.origin);
+            material.SetFloat("_Radius", 1f);
+            material.SetFloat("_TurbulencePower", renderingDatas.turbulencePower);
+            material.SetVector("_Scale", renderingDatas.scale);
+            material.SetTexture("_TurbulenceMap", renderingDatas.displacementMap);
+        }
+
         public static RenderTexture GetImage(Material material, GPURenderingDatas renderingDatas, bool isGenerator = false)
         {
             if (isGenerator)
             {
-                material.SetVector("_Rotation", renderingDatas.quaternionRotation);
-                material.SetVector("_OffsetPosition", renderingDatas.origin);
-                material.SetFloat("_Radius", 1f);
-                material.SetFloat("_TurbulencePower", renderingDatas.turbulencePower);
-                material.SetVector("_Scale", renderingDatas.scale);
-                material.SetTexture("_TurbulenceMap", renderingDatas.displacementMap);
+                ApplyCoordinateUniforms(material, renderingDatas);
             }
 
             RenderTexture rdB = RenderTextureCollection.GetFromStack(renderingDatas.size);

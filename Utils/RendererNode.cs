@@ -9,5 +9,6 @@ namespace XNoise
     public class RendererNode : Root<ModuleBase>
     {
        [SerializeField] public Renderer renderer = new Renderer();
+       public Shader emittedShader;
     }
 }

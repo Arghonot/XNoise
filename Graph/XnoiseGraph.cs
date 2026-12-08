@@ -10,6 +10,7 @@ namespace XNoise
     public class XnoiseGraph : GraphBase
     {
         [SerializeField] public Renderer renderer = new Renderer();
+        public Shader emittedShader;
 
         public override Type GetRootNodeType() => typeof(RootModuleBase);
 

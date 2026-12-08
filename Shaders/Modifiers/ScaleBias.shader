@@ -49,7 +49,8 @@
 
             float GetValueScaleBias(float value)
             {
-                return value * _Scale + _Bias;
+                precise float scaled = value * _Scale + _Bias;
+                return scaled;
             }
 
             float frag(v2f i) : SV_Target

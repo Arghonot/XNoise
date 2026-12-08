@@ -63,7 +63,8 @@
                 float zd = tex2Dlod(_PerlinC, float4(i.uv, 0, 0));
                 float4 originalDisplacement = tex2Dlod(_OriginalDisplacementMap, float4(i.uv, 0, 0));
 
-                return originalDisplacement + ((float4(xd, yd, zd, 1) * _Power) / UNIT_SCALE);
+                precise float4 displacement = originalDisplacement + ((float4(xd, yd, zd, 1) * _Power) / UNIT_SCALE);
+                return displacement;
             }
             ENDCG
         }

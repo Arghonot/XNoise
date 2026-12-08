@@ -10,17 +10,19 @@ namespace XNoise
         [HideInInspector] public static readonly float Space = 110; // todo clean me
         [HideInInspector] public static readonly Rect TexturePosition = new Rect(14, 230, 180, 90);
 
-        public static void Draw(Renderer renderer, ModuleBase input, bool isNodeUI)
+        public static void Draw(Renderer renderer, ModuleBase input, bool isNodeUI, Shader emittedShader = null)
         {
             renderer.renderMode = (Renderer.RenderMode)GUILayout.Toolbar((int)renderer.renderMode, new string[] { "CPU", "GPU" });
             renderer.renderMethod = (Renderer.RenderMethod)GUILayout.Toolbar((int)renderer.renderMethod, new string[] { "HeightMap", "NormalMap" });
             renderer.projectionMode = (Renderer.ProjectionMode)EditorGUILayout.Popup((int)renderer.projectionMode, new string[] { "Planar", "Spherical", "Cylindrical" });
             if (GUILayout.Button("Render"))
             {
-                if (input != null)
+                bool canRender = input != null
+                    || (emittedShader != null && renderer.renderMode == Renderer.RenderMode.GPU);
+                if (canRender)
                 {
                     renderer.input = input as INoiseStrategy;
-                    renderer.Render();
+                    renderer.Render(emittedShader);
                     if (renderer.renderMethod == 0) renderer.StoreFinalizedTexture();
                 }
             }

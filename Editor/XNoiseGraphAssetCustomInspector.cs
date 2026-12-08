@@ -21,7 +21,7 @@ namespace XNoise
             if (folded)
             {
                 EditorGUI.indentLevel++;
-                RendererInspectorUI.Draw(graph.renderer, graph.GetGenerator(), false);
+                RendererInspectorUI.Draw(graph.renderer, graph.GetGenerator(), false, graph.emittedShader);
                 EditorGUI.indentLevel--;
             }
 

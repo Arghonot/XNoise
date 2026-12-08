@@ -1,14 +1,16 @@
-using UnityEngine;
+using System;
+using System.Collections.Generic;
+using CustomGraph;
 using LibNoise;
+using XNode;
 
 namespace XNoise
 {
     [CreateNodeMenu("NoiseGraph/Modifier/Scale")]
-    public class ScaleNode : XNoiseNode
+    public class ScaleNode : XNoiseNode, IShaderEmitter
     {
         [Input(ShowBackingValue.Always, ConnectionType.Override, TypeConstraint.Strict)]
         public ModuleBase Input;
-
         [Input(ShowBackingValue.Always, ConnectionType.Override, TypeConstraint.Strict)]
         public double X;
         [Input(ShowBackingValue.Always, ConnectionType.Override, TypeConstraint.Strict)]
@@ -22,6 +24,54 @@ namespace XNoise
                 GetInputValue<double>("Y", this.Y),
                 GetInputValue<double>("Z", this.Z),
                 GetInputValue<ModuleBase>("Input", this.Input));
+        }
+
+        public string EmitFunction(string funcName, IReadOnlyDictionary<Node, string> childNames)
+        {
+            return
+$@"float {funcName}(float3 coord)
+{{
+    float3 previous = _XNoiseScale;
+    _XNoiseScale += float3({Param("X", X)}, {Param("Y", Y)}, {Param("Z", Z)});
+    float value = {ChildFn("Input", childNames, "XNoiseSamplePoint(_XNoiseOrigin)")};
+    _XNoiseScale = previous;
+    return value;
+}}";
+        }
+
+        public IEnumerable<ShaderUniform> Uniforms
+        {
+            get
+            {
+                foreach (var portName in new[] { "X", "Y", "Z" })
+                {
+                    var port = GetInputPort(portName);
+                    if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
+                    {
+                        var raw = ((GraphBase)graph).originalStorage.GetFromGUID(bb.guid);
+                        float def = raw != null ? Convert.ToSingle(raw) : 0f;
+                        yield return new ShaderUniform(ShaderUniform.NameFor(bb), def);
+                    }
+                }
+            }
+        }
+
+        public IEnumerable<string> RequiredIncludes => new string[0];
+
+        private string Param(string portName, double backingValue)
+        {
+            var port = GetInputPort(portName);
+            if (port != null && port.IsConnected && port.Connection.node is BlackBoardVariable bb)
+                return ShaderUniform.NameFor(bb);
+            return ShaderLiteral.Float(backingValue);
+        }
+
+        private string ChildFn(string portName, IReadOnlyDictionary<Node, string> childNames, string coordVar = "coord")
+        {
+            var port = GetInputPort(portName);
+            if (port != null && port.IsConnected && childNames.TryGetValue(port.Connection.node, out var fn))
+                return $"{fn}({coordVar})";
+            return "0.0";
         }
     }
 }
